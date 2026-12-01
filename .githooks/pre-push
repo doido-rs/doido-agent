@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Roda a suíte de testes antes de cada push.
+set -euo pipefail
+
+root="$(git rev-parse --show-toplevel)"
+cd "$root"
+
+echo "pre-push: cargo test --locked"
+cargo test --locked
+
+echo "pre-push: ok"

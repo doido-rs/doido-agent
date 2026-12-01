@@ -2,6 +2,8 @@
 name = "doido-agent"
 version = "0.1.0"
 edition = "2024"
+license = "MIT"
+repository = "https://github.com/doido-rs/doido-agent"
 description = "Agent runtime for Doido apps. A conversation id survives across executions; HTTP submits, the worker talks to the model."
 
 [dependencies]

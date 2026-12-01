@@ -1,0 +1,60 @@
+name: Publish to crates.io
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Empacota e testa sem enviar ao crates.io
+        type: boolean
+        default: true
+
+jobs:
+  publish:
+    name: Publish doido-agent
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Tag matches Cargo.toml
+        if: github.event_name == 'push'
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          committed="$(sed -nE 's/^version = "([^"]+)".*/\1/p' Cargo.toml | head -1)"
+          if [ "$tag" != "$committed" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} does not match Cargo.toml version ${committed}"
+            exit 1
+          fi
+
+      - name: Test
+        run: cargo test --locked
+
+      - name: Authenticate to crates.io
+        id: auth
+        if: github.event_name != 'workflow_dispatch' || inputs.dry_run == false
+        continue-on-error: true
+        uses: rust-lang/crates-io-auth-action@v1
+
+      - name: Publish
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token || secrets.CARGO_REGISTRY_TOKEN }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then
+            cargo publish --dry-run --locked
+            exit 0
+          fi
+          if [ -z "$CARGO_REGISTRY_TOKEN" ]; then
+            echo "::error::sem token do crates.io. Na primeira publicação, crie o secret CARGO_REGISTRY_TOKEN. Nas seguintes, configure Trusted Publishing em crates.io para o workflow publish.yml."
+            exit 1
+          fi
+          cargo publish --locked

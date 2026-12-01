@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: ["master"]
+  pull_request:
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.95.0
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --check --all
+      - run: cargo clippy --all-targets --locked -- -D warnings
+
+  test:
+    name: Test
+    needs: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.95.0
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --locked
+
+  coverage:
+    name: Coverage
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.95.0
+        with:
+          components: llvm-tools-preview
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@cargo-llvm-cov
+      - name: Line coverage at least 80%
+        run: |
+          set -euo pipefail
+          summary="$(cargo llvm-cov --summary-only --locked)"
+          printf '%s\n' "$summary"
+          pct="$(printf '%s\n' "$summary" | python3 -c '
+          import sys
+          for line in sys.stdin:
+              if not line.startswith("TOTAL"):
+                  continue
+              pcts = [p.rstrip("%") for p in line.split() if p.endswith("%")]
+              if len(pcts) >= 3:
+                  print(pcts[2])
+                  break
+          ')"
+          if [ -z "$pct" ]; then
+            echo "::error::could not parse line coverage"
+            exit 1
+          fi
+          echo "line coverage: ${pct}%"
+          python3 -c 'import sys; pct = float(sys.argv[1]); sys.exit(0 if pct >= 80 else 1)' "$pct" \
+            || { echo "::error::line coverage ${pct}% is below 80%"; exit 1; }

@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Verifica a formatação e o clippy antes de cada commit.
+set -euo pipefail
+
+root="$(git rev-parse --show-toplevel)"
+cd "$root"
+
+echo "pre-commit: cargo fmt --check --all"
+cargo fmt --check --all
+
+echo "pre-commit: cargo clippy --all-targets --locked -- -D warnings"
+cargo clippy --all-targets --locked -- -D warnings
+
+echo "pre-commit: ok"
